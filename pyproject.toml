@@ -6,11 +6,23 @@ authors = [
     {name = "tiagoaiub1",email = "tiagoaiub@msn.com"}
 ]
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<4.0.0"
 dependencies = [
+    "langgraph (>=1.2.24,<2.0.0)",
+    "langchain (>=1.5.2,<2.0.0)",
+    "langchain-google-genai (>=4.5.3,<5.0.0)",
+    "google-genai (>=3.6.1,<4.0.0)",
+    "dot (>=0.3.0,<0.4.0)",
+    "env (>=0.1.0,<0.2.0)",
+    "python-dotenv (>=1.2.4,<2.0.0)"
 ]
 
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+[dependency-groups]
+dev = [
+    "ipykernel (>=7.4.0,<8.0.0)"
+]
