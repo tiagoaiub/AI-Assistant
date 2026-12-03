@@ -1,15 +1,13 @@
-from typing import TypedDict, Optional
-from langchain.schema import SystemMessage, HumanMessape
-from config import 11m
-from retrievers import (
+from typing import TypedDict, Optional, List
+from langchain_core.messages import BaseMessage, SystemMessage, HumanMessage
+from config import llm, extrair_texto
+from retriever import (
     retriever_manual_tecnico,
     retriever_perguntas_frequentes,
     retriever_politicas_procedimentos,
-    retriever_tickets
+    retriever_tickets,
 )
 
-from typing import List
-from langchain_core.messages import BaseMessage, SystemMessage, HumanMessage
 
 class State(TypedDict, total=False):
     query: str
@@ -17,39 +15,47 @@ class State(TypedDict, total=False):
     answer: Optional[str]
     chat_history: Optional[List[BaseMessage]]
 
-def agent_with_retriever(state: State, papel: str, prompt_instrucoes: str, retriever = None):
-    query = state[ 'query']
-    chat_history = state.get('chat_history', [])
+
+def agent_with_retriever(
+    state: State, papel: str, prompt_instrucoes: str, retriever=None
+):
+    query = state["query"]
+    chat_history = state.get("chat_history", [])
     contexto = ""
 
     if retriever:
-        recuperados = retriever.get_relevant_documents(query)
+        recuperados = retriever.invoke(query)
         if recuperados:
             contexto = "\n".join([d.page_content for d in recuperados])
 
     mensagens = [
-    SystemMessage(content=(
-        f"Voce é um {papel}. "
-        f"Suas instrucoes:\n{prompt_instrucoes}\n\n"
-        f"- Use sempre o contexto recuperado para responder à ULTIMA pergunta do usuário.\n"
-        f"- Use o historico da conversa para entender o contexto geral e perguntas de acompanhamento.\n"
-        f"- Se nao houver informacoes relevantes no contexto, diga que nao encontrou dados suficientes para responder.\n"
-        f"- Evite inventar informações."
-    )),
-    *chat_history,
-    HumanMessage(content=(
-        f"Pergunta do usuário:\n {query}\n\n"
-        f"Contexto disponível para esta pergunta:\n {contexto if contexto else 'Nenhum contexto relevante encontrado.'}"
-    ))
-]
+        SystemMessage(
+            content=(
+                f"Voce é um {papel}. "
+                f"Suas instrucoes:\n{prompt_instrucoes}\n\n"
+                f"- Use sempre o contexto recuperado para responder à ULTIMA pergunta do usuário.\n"
+                f"- Use o historico da conversa para entender o contexto geral e perguntas de acompanhamento.\n"
+                f"- Se nao houver informacoes relevantes no contexto, diga que nao encontrou dados suficientes para responder.\n"
+                f"- Evite inventar informações."
+            )
+        ),
+        *chat_history,
+        HumanMessage(
+            content=(
+                f"Pergunta do usuário:\n {query}\n\n"
+                f"Contexto disponível para esta pergunta:\n {contexto if contexto else 'Nenhum contexto relevante encontrado.'}"
+            )
+        ),
+    ]
     resposta = llm.invoke(mensagens)
-    state['answers'] = resposta.content
-    
+    state["answer"] = extrair_texto(resposta.content)
+
     return state
 
+
 def agent_detalhe_tecnico(state: State):
-    prompt_instrucoes =(
-        "Sejalum ** especialista em suporte técnico e produto **. "
+    prompt_instrucoes = (
+        "Seja um ** especialista em suporte técnico e produto **. "
         "Voce deve responder a perguntas sobre **especificações tecnicas** , "
         " ** instruções de instalação ** , ** manutenção preventiva ** e ** solução de problemas **. "
         "Sua resposta deve ser precisa, tecnica e objetiva, baseada estritamente no manual técnico."
@@ -57,8 +63,12 @@ def agent_detalhe_tecnico(state: State):
     )
 
     return agent_with_retriever(
-        state, "especialista em detalhes tecnicos", prompt_instrucoes, retriever_manual_tecnico
+        state,
+        "especialista em detalhes tecnicos",
+        prompt_instrucoes,
+        retriever_manual_tecnico,
     )
+
 
 def agent_perguntas_e_respostas(state: State):
     prompt_instrucoes = (
@@ -80,8 +90,12 @@ def agent_politicas_e_procedimentos(state: State):
         "Sua resposta deve ser formal e baseada nos documentos oficiais, garantindo que o cliente entenda as regras e os processos da empresa. "
     )
     return agent_with_retriever(
-        state, "especialista em politicas e procedimentos", prompt_instrucoes, retriever_politicas_procedimentos
+        state,
+        "especialista em politicas e procedimentos",
+        prompt_instrucoes,
+        retriever_politicas_procedimentos,
     )
+
 
 def agent_tickets(state: State):
     prompt_instrucoes = (
@@ -91,5 +105,8 @@ def agent_tickets(state: State):
         "Se o usuario perguntar sobre um ticket especifico, forneca as informacoes relevantes e mantenha a resposta curta e direta. "
     )
     return agent_with_retriever(
-        state, "especialista em tickets de atendimento", prompt_instrucoes, retriever_tickets
+        state,
+        "especialista em tickets de atendimento",
+        prompt_instrucoes,
+        retriever_tickets,
     )
