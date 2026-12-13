@@ -1,6 +1,6 @@
 # 🤖 Assistente Virtual Multiagente — Industech
 
-Sistema de atendimento ao cliente inteligente desenvolvido com arquitetura **Multiagente** e **RAG (Retrieval-Augmented Generation)**. O assistente utiliza um agente supervisor para interpretar a intenção do usuário, manter o contexto da conversa e direcionar cada solicitação ao agente especialista mais adequado, consultando bases de conhecimento em PDF e planilhas Excel.
+Projeto guiado da Formação em Inteligência Artificial da **Preditiva Analytics**. O app simula o atendimento de uma empresa de equipamentos industriais: recebe uma pergunta no chat e usa um agente supervisor para decidir se responde diretamente ou encaminha a consulta a um especialista. Os especialistas usam RAG (recuperação de informações para apoiar a resposta) com documentos em PDF e uma planilha de chamados.
 
 ---
 
@@ -10,7 +10,7 @@ O projeto simula o atendimento virtual da **Industech**, uma empresa do setor de
 
 1. **Triagem e Roteamento (`supervisor.py`):** Analisa a mensagem do cliente considerando o histórico recente. Caso seja uma saudação ou dúvida geral sobre o assistente, responde diretamente. Caso exija consulta técnica ou operacional, encaminha para a rota correspondente.
 2. **Busca Semântica / RAG (`retriever.py`):** Converte manuais em PDF e registros de chamados em Excel em vetores semânticos utilizando embeddings do Hugging Face e índices locais **FAISS**, recuperando apenas os trechos relevantes para cada pergunta.
-3. **Execução Especializada (`agents.py`):** Cada agente possui instruções específicas para responder estritamente com base no contexto recuperado, evitando alucinações.
+3. **Execução Especializada (`agents.py`):** Cada agente recebe instruções e trechos recuperados da base para elaborar a resposta.
 
 ---
 
@@ -19,32 +19,14 @@ O projeto simula o atendimento virtual da **Industech**, uma empresa do setor de
 O fluxo conversacional é orquestrado como uma máquina de estados (`StateGraph`) no **LangGraph**, compartilhando o estado (`query`, `route`, `answer` e `chat_history`) entre os nós:
 
 ```text
-                    ┌───────────────────┐
-                    │   Usuário (UI)    │
-                    └─────────┬─────────┘
-                              │
-                              ▼
-                    ┌───────────────────┐
-                    │  Supervisor Node  │
-                    └─────────┬─────────┘
-                              │
-          ┌───────────────────┼───────────────────┐
-          │ (Saudação/Geral)  │ (Roteamento)      │
-          ▼                   ▼                   ▼
-     ┌─────────┐    ┌──────────────────┐   ┌───────────────────────┐
-     │   END   │    │  Detalhe Técnico │   │ Perguntas e Respostas │
-     └─────────┘    └────────┬─────────┘   └───────────┬───────────┘
-                             │                         │
-                    ┌────────┴─────────┐   ┌───────────┴───────────┐
-                    │    Políticas e   │   │        Tickets        │
-                    │  Procedimentos   │   │     (Atendimento)     │
-                    └────────┬─────────┘   └───────────┬───────────┘
-                             │                         │
-                             └────────────┬────────────┘
-                                          ▼
-                                     ┌─────────┐
-                                     │   END   │
-                                     └─────────┘
+Pergunta no chat → Supervisor
+                   ├─ Resposta direta
+                   ├─ Detalhe técnico
+                   ├─ Perguntas frequentes
+                   ├─ Políticas e procedimentos
+                   └─ Chamados
+
+Cada rota especializada consulta sua base e devolve a resposta ao chat.
 ```
 
 ### Agentes e Bases de Conhecimento
@@ -73,7 +55,7 @@ O fluxo conversacional é orquestrado como uma máquina de estados (`StateGraph`
 ## 📂 Estrutura do Projeto
 
 ```text
-IA_Assistant/
+AI-Assistant/
 ├── docs/                                # Bases de conhecimento originais
 │   ├── Manual Tecnico de Produtos.pdf
 │   ├── Perguntas Frequentes.pdf
@@ -88,62 +70,57 @@ IA_Assistant/
 │   └── workflow.py                      # Construção e compilação do grafo no LangGraph
 ├── vectorstores/                        # Índices FAISS gerados localmente
 ├── .env                                 # Variáveis de ambiente (não versionado)
-└── pyproject.toml                       # Dependências do projeto
+├── pyproject.toml                       # Dependências do projeto
+└── poetry.lock                          # Versões registradas das dependências
 ```
 
 ---
 
 ## 🚀 Como Executar Localmente
 
-### 1. Pré-requisitos
-* Python 3.12 ou superior instalado
-* Uma chave de API válida do **Google AI Studio (Gemini)**
+Pré-requisitos: Git, Python 3.12 ou superior (abaixo de 4.0), [Poetry](https://python-poetry.org/docs/#installation) e uma chave do Google AI Studio (Gemini).
 
-### 2. Clonar o repositório e ativar o ambiente virtual
+Clone o repositório e instale as dependências:
 
 ```bash
-git clone <url-do-seu-repositorio>
-cd IA_Assistant
-
-# Criar e ativar o ambiente virtual (Windows PowerShell)
-python -m venv .venv
-.\.venv\Scripts\activate
+git clone https://github.com/tiagoaiub/AI-Assistant.git
+cd AI-Assistant
+poetry install --no-root
 ```
 
-### 3. Instalar as dependências
-
-```bash
-pip install streamlit langgraph langchain-core langchain-community langchain-google-genai langchain-huggingface langchain-text-splitters sentence-transformers faiss-cpu pypdf pandas openpyxl python-dotenv
-```
-*(Caso utilize Poetry, basta rodar `poetry install` na raiz do projeto).*
-
-### 4. Configurar variáveis de ambiente
-
-Crie um arquivo `.env` na raiz do projeto (`IA_Assistant/.env`) e adicione sua chave da API do Google:
+Crie um arquivo `.env` na raiz do repositório e adicione sua chave:
 
 ```env
 GOOGLE_API_KEY=sua_chave_api_do_google_aqui
 ```
 
-### 5. Iniciar a aplicação Streamlit
-
-A partir da pasta raiz do projeto, execute:
+Na mesma pasta, inicie o app:
 
 ```bash
-streamlit run src/app.py
+poetry run streamlit run src/app.py
 ```
 
-A interface ficará disponível no navegador em `http://localhost:8501`. Na primeira execução, os documentos da pasta `docs/` serão processados e salvos automaticamente em `vectorstores/`.
+Abra `http://localhost:8501`. Na inicialização, o app processa as bases de `docs/` e grava os índices em `vectorstores/`. O `.env` e os índices ficam fora do Git.
 
 ---
 
-## 💬 Exemplos de Perguntas para Teste
+## 💬 Como Demonstrar
+
+Faça uma pergunta sobre manutenção preventiva e observe a legenda **Agente acionado** abaixo da resposta. A legenda mostra a rota escolhida pelo supervisor.
+
+### Outras perguntas para experimentar
 
 * **Saudação (Supervisor):** *"Olá! Tudo bem? Como você pode me ajudar?"*
 * **FAQ (`perguntas_e_respostas`):** *"Por que o compressor está mais barulhento que o normal?"*
 * **Manual Técnico (`detalhe_tecnico`):** *"Qual a frequência de manutenção preventiva do manômetro e do sensor de nível?"*
 * **Políticas (`politicas_e_procedimentos`):** *"Quais são as condições de garantia e prazos de atendimento?"*
 * **Chamados (`tickets`):** *"Qual o status atual do ticket 001?"*
+
+---
+
+## Limites do Projeto
+
+A consulta de chamados usa similaridade entre a pergunta e as linhas da planilha. Ela não faz uma busca exata pelo número do chamado; por isso, confira o ID retornado antes de usar a resposta.
 
 ---
 
